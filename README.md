@@ -25,3 +25,11 @@ The team will use Spark SQL and a dashboard to explore the results.
 
 For the December 6–10 progress check, we will send a transaction to Kafka
 and show the same transaction ID in Spark.
+
+## Project Repositories
+
+| Repository | Purpose |
+| --- | --- |
+| [Transaction Processing](https://github.com/CardSignal-T02-2026/credit-card-fraud-detection) | Streams transactions through Kafka and Spark and stores the results in MongoDB. |
+| [Bloom Filter](https://github.com/CardSignal-T02-2026/cardsignal-bloom-filter) | Checks cards against the blocklist, verifies matches, and measures filter performance. |
+| [Dashboard](https://github.com/CardSignal-T02-2026/cardsignal-dashboard) | Displays confirmed alerts and five-minute transaction counts per card. |
