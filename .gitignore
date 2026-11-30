@@ -1,0 +1,12 @@
+.env
+.env.*
+!.env.example
+/data/*.csv
+/data/*.zip
+/target/
+/project/target/
+/project/project/
+/.bloop/
+/.metals/
+/.bsp/
+/spark-warehouse/
