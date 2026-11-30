@@ -1,35 +1,14 @@
-# CardSignal — Real-Time Credit Card Fraud Detection
+# CardSignal — Cloud dataset reader
 
-Big Data Engineering | Fall 2026 | Team T02
+Scala 2.13.18, Spark 4.2.0, Hadoop S3A 3.5.0. Requires Java 21 and sbt.
 
-## Project Overview
+1. Copy these files into the existing repository root (merge existing build.sbt and .gitignore rather than overwriting team changes).
+2. Create a new bucket-restricted read-only Backblaze application key. Rotate any previously exposed key. Share credentials securely, not via GitHub.
+3. In Git Bash: `cp .env.example .env`. Fill in the two values. Endpoint, region, bucket and filename are already set in Scala. The application reads .env automatically.
+4. Run `sbt compile`, then `sbt run` from the project root. In VS Code open the root and run Metals: Import Build if needed.
 
-CardSignal will monitor a stream of synthetic credit card transactions.
-Kafka will deliver the transactions to Spark, which will count transactions
-per card in five-minute windows. A Bloom filter will flag possible matches
-with a list of blocked cards. The system will verify each match against
-the exact list before issuing an alert.
+Use `val df = CloudDataReader.read(spark)` from other Scala files. CSV fields default to strings; cast as appropriate. No permanent local CSV is created. Full scans transfer data and can consume free bandwidth. Keep the bucket private and use only authorized data.
 
-MongoDB will store the transactions, confirmed alerts, and window counts.
-The team will use Spark SQL and a dashboard to explore the results.
+If the previous unpushed commit introduced the oversized CSV, remove it from tracking using `git rm --cached data/credit_card_transactions-ibm_v2.csv`, stage the intended changes and amend that commit with `git commit --amend --no-edit`. If the file was introduced earlier, history cleanup is required instead. Review git status before committing. Never force-push shared history without coordinating.
 
-## Team Responsibilities
-
-| Team member | Main responsibilities |
-| --- | --- |
-| Sana Saleh | Bloom filter, blocked-card verification, performance evaluation, and MongoDB integration |
-| Nedal Shoqo | Dataset preparation, Kafka producer, and Spark SQL queries |
-| Tariq Abu Alsuod | Spark Structured Streaming, windowing, watermarking, and dashboard |
-
-## First Milestone
-
-For the December 6–10 progress check, we will send a transaction to Kafka
-and show the same transaction ID in Spark.
-
-## Project Repositories
-
-| Repository | Purpose |
-| --- | --- |
-| [Transaction Processing](https://github.com/CardSignal-T02-2026/credit-card-fraud-detection) | Streams transactions through Kafka and Spark and stores the results in MongoDB. |
-| [Bloom Filter](https://github.com/CardSignal-T02-2026/cardsignal-bloom-filter) | Checks cards against the blocklist, verifies matches, and measures filter performance. |
-| [Dashboard](https://github.com/CardSignal-T02-2026/cardsignal-dashboard) | Displays confirmed alerts and five-minute transaction counts per card. |
+Troubleshooting: 403 can mean incorrect credentials or missing list/read permissions. Make sure the key allows listing and reading objects in the selected bucket; avoid a restrictive filename prefix if it blocks Spark directory listing. If dependency resolution fails, inspect sbt output. This starter has not been compiled or connected to the live bucket in the creation environment.
