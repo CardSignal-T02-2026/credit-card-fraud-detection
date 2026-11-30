@@ -37,6 +37,4 @@ User,Card,Year,Month,Day,Time,Amount,Use Chip,Merchant Name,Merchant City,Mercha
 0,0,2002,9,1,06:21,$134.09,Swipe Transaction,3527213246127876953,La Verne,CA,91750,5300,,No
 ```
 
-This folder will contain a small sample of synthetic credit card transactions
-for testing the CardSignal pipeline. Once the dataset is selected, we will
-document its source, license, and fields here.
+
