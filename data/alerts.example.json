@@ -1,0 +1,6 @@
+{
+  "_id": "b2-sample-1:blocked_card",
+  "transaction_id": "b2-sample-1",
+  "card_id": "0-0",
+  "alert_type": "blocked_card"
+}
