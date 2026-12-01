@@ -6,7 +6,9 @@ libraryDependencies ++= Seq(
   "org.apache.hadoop" % "hadoop-aws" % "3.5.0",
   "io.github.cdimascio" % "dotenv-java" % "3.2.0"
 )
+libraryDependencies += "org.mongodb.spark" %% "mongo-spark-connector" % "11.1.0"
 Compile / run / fork := true
+Compile / run / outputStrategy := Some(StdoutOutput)
 Compile / run / javaOptions ++= Seq(
   "-Xmx2g",
   "--add-opens=java.base/java.lang=ALL-UNNAMED",
