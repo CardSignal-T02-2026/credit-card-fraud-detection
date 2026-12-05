@@ -8,6 +8,7 @@ libraryDependencies ++= Seq(
   "org.apache.kafka" % "kafka-clients" % "4.4.0"
 )
 libraryDependencies += "org.mongodb.spark" %% "mongo-spark-connector" % "11.1.0"
+libraryDependencies += "org.apache.spark" %% "spark-sql-kafka-0-10" % "4.2.0"
 Compile / run / fork := true
 Compile / run / outputStrategy := Some(StdoutOutput)
 Compile / run / javaOptions ++= Seq(
