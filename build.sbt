@@ -4,7 +4,8 @@ scalaVersion := "2.13.18"
 libraryDependencies ++= Seq(
   "org.apache.spark" %% "spark-sql" % "4.2.0",
   "org.apache.hadoop" % "hadoop-aws" % "3.5.0",
-  "io.github.cdimascio" % "dotenv-java" % "3.2.0"
+  "io.github.cdimascio" % "dotenv-java" % "3.2.0",
+  "org.apache.kafka" % "kafka-clients" % "4.4.0"
 )
 libraryDependencies += "org.mongodb.spark" %% "mongo-spark-connector" % "11.1.0"
 Compile / run / fork := true
