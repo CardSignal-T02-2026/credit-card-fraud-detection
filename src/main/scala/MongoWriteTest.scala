@@ -125,7 +125,7 @@ object MongoWriteTest {
       // Use the temporary T09 demonstration blocklist.
       val confirmed = confirmAlerts(
         transactions,
-        demo = true
+        demo = false
       )
 
       val windows =
@@ -230,7 +230,7 @@ object MongoWriteTest {
         WindowCounts.validate(lateInput)
 
       val confirmedLateTransaction =
-        confirmAlerts(lateTransaction, demo = true)
+        confirmAlerts(lateTransaction, demo = false)
 
       // Reconstruct the expected cumulative window result.
       // Actual streaming lateness was tested in T10.

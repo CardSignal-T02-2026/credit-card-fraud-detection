@@ -17,25 +17,30 @@ object WriteResultsToMongo {
   val DemoBlockedCard = "0-0"
   val BlockedCardAlertType = "blocked_card"
 
-  // Temporary T09 integration point.
-  // Demo mode treats one known card as blocked.
-  // Replace this function with the actual T09 implementation.
-  def confirmAlerts(
-      transactions: DataFrame,
-      demo: Boolean
-  ): DataFrame = {
+  // Check each card with the Bloom filter and verify possible matches against the exact blocklist.
+  def confirmAlerts(transactions: DataFrame, demo: Boolean): DataFrame = {
+    val blockedCards = if (demo) {
+      Set(DemoBlockedCard)
+    } else {
+      val path = "/cardsignal/bloom/blocked_cards_reference.json"
+      val stream = Option(classOf[cardsignal.bloom.BlockedCardChecker].getResourceAsStream(path))
+        .getOrElse(throw new IllegalStateException(s"Missing Bloom reference: $path"))
 
-    val confirmed =
-      if (demo) {
-        col("card_id") === DemoBlockedCard
-      } else {
-        lit(false)
+      scala.util.Using.resource(stream) { input =>
+        val json = new String(input.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8)
+        ujson.read(json)("blocked_card_ids").arr.map(_.str).toSet
       }
+    }
 
-    transactions.withColumn(
-      "confirmed_alert",
-      confirmed
-    )
+    val checker = new cardsignal.bloom.BlockedCardChecker(blockedCards)
+    val checkCard = udf((cardId: String) => checker.check(cardId))
+
+    transactions
+      .withColumn("card_check", checkCard(col("card_id")))
+      .withColumn("bloom_match", col("card_check.bloomMatch"))
+      .withColumn("exact_check", col("card_check.exactCheck"))
+      .withColumn("confirmed_alert", col("card_check.confirmedAlert"))
+      .drop("card_check")
   }
 
   // Write documents using their deterministic IDs.
@@ -74,6 +79,8 @@ object WriteResultsToMongo {
         col("transaction_id"),
         col("card_id"),
         col("event_time"),
+        col("bloom_match"),
+        col("exact_check"),
         col("confirmed_alert")
       )
 
@@ -158,7 +165,7 @@ object WriteResultsToMongo {
       )
     } else {
       println(
-        "T09 not integrated yet. Blocked-card alerts disabled."
+        "\"T09 blocked-card checks enabled.\""
       )
     }
 
