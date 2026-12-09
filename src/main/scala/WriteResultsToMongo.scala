@@ -9,10 +9,30 @@ object WriteResultsToMongo {
   val AlertsCollection = "alerts"
   val WindowsCollection = "window_counts"
 
-  // Temporary blocklist until the Bloom filter is integrated.
+  // Check Bloom filter matches against the exact blocklist.
   def confirmAlerts(transactions: DataFrame, demo: Boolean): DataFrame = {
-    val confirmed = if (demo) col("card_id") === "0-0" else lit(false)
-    transactions.withColumn("confirmed_alert", confirmed)
+    val blockedCards = if (demo) {
+      Set("0-0")
+    } else {
+      val path = "/cardsignal/bloom/blocked_cards_reference.json"
+      val stream = Option(classOf[cardsignal.bloom.BlockedCardChecker].getResourceAsStream(path))
+        .getOrElse(throw new IllegalStateException(s"Missing Bloom reference: $path"))
+
+      scala.util.Using.resource(stream) { input =>
+        val json = new String(input.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8)
+        ujson.read(json)("blocked_card_ids").arr.map(_.str).toSet
+      }
+    }
+
+    val checker = new cardsignal.bloom.BlockedCardChecker(blockedCards)
+    val checkCard = udf((cardId: String) => checker.check(cardId))
+
+    transactions
+      .withColumn("card_check", checkCard(col("card_id")))
+      .withColumn("bloom_match", col("card_check.bloomMatch"))
+      .withColumn("exact_check", col("card_check.exactCheck"))
+      .withColumn("confirmed_alert", col("card_check.confirmedAlert"))
+      .drop("card_check")
   }
 
   // Replace existing documents instead of creating duplicates.
@@ -38,8 +58,13 @@ object WriteResultsToMongo {
       .withColumn("alert_type", lit("blocked_card"))
       .select("_id", "transaction_id", "card_id", "alert_type")
 
-    writeToMongo(transactions, TransactionsCollection, database)
-    writeToMongo(alerts, AlertsCollection, database)
+    batch.persist()
+    try {
+      writeToMongo(transactions, TransactionsCollection, database)
+      writeToMongo(alerts, AlertsCollection, database)
+    } finally {
+      batch.unpersist()
+    }
   }
 
   def writeWindows(batch: DataFrame, database: String): Unit = {
@@ -56,27 +81,29 @@ object WriteResultsToMongo {
   def main(args: Array[String]): Unit = {
     val spark = WindowCounts.createSession("MongoDB Results")
     val demo = args.contains("--demo-blocklist")
-    val transactions = WindowCounts.readTransactions(spark)
     val suffix = if (demo) "-demo" else ""
 
-    confirmAlerts(transactions, demo).writeStream
-      .outputMode("append")
-      .option("checkpointLocation", "checkpoints/transactions" + suffix)
-      .foreachBatch { (batch: DataFrame, id: Long) =>
-        writeTransactionsAndAlerts(batch, MongoDatabase)
-      }
-      .start()
+    try {
+      val transactions = WindowCounts.readTransactions(spark)
 
-    WindowCounts.countPerWindow(transactions).writeStream
-      .outputMode("update")
-      .option("checkpointLocation", "checkpoints/window-persistence" + suffix)
-      .foreachBatch { (batch: DataFrame, id: Long) =>
-        writeWindows(batch, MongoDatabase)
-      }
-      .start()
+      confirmAlerts(transactions, demo).writeStream
+        .outputMode("append")
+        .option("checkpointLocation", "checkpoints/transactions" + suffix)
+        .foreachBatch { (batch: DataFrame, id: Long) =>
+          writeTransactionsAndAlerts(batch, MongoDatabase)
+        }
+        .start()
 
-    try spark.streams.awaitAnyTermination()
-    finally {
+      WindowCounts.countPerWindow(transactions).writeStream
+        .outputMode("update")
+        .option("checkpointLocation", "checkpoints/window-persistence" + suffix)
+        .foreachBatch { (batch: DataFrame, id: Long) =>
+          writeWindows(batch, MongoDatabase)
+        }
+        .start()
+
+      spark.streams.awaitAnyTermination()
+    } finally {
       spark.streams.active.foreach(_.stop())
       spark.stop()
     }

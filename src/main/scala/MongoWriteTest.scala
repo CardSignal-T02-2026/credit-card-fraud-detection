@@ -4,7 +4,7 @@ import org.apache.spark.sql.functions._
 object MongoWriteTest {
   import WriteResultsToMongo._
 
-val TestDatabase = "cardsignal_mongo_test_" + System.currentTimeMillis()
+  val TestDatabase = "cardsignal_mongo_test_" + System.currentTimeMillis()
 
   def main(args: Array[String]): Unit = {
     val spark = WindowCounts.createSession("MongoDB Write Test")
@@ -52,16 +52,14 @@ val TestDatabase = "cardsignal_mongo_test_" + System.currentTimeMillis()
         WindowCountsTest.transaction("test-1", "0-0", "12:01:00"),
         WindowCountsTest.transaction("test-2", "0-0", "12:03:00"),
         WindowCountsTest.transaction("test-3", "0-0", "12:06:00"),
-        WindowCountsTest.transaction("test-4", "other", "12:07:00")
+        WindowCountsTest.transaction("test-4", "0-1", "12:07:00")
       ).toDF("value")
 
       println("Input batch 1:")
       input.show(false)
 
       val transactions = WindowCounts.validate(input)
-
-      // Use the real blocklist after Bloom filter integration.
-      val confirmed = confirmAlerts(transactions, demo = true)
+      val confirmed = confirmAlerts(transactions, demo = false)
       val windows = WindowCounts.countPerWindow(transactions)
 
       writeTransactionsAndAlerts(confirmed, TestDatabase)
@@ -89,7 +87,7 @@ val TestDatabase = "cardsignal_mongo_test_" + System.currentTimeMillis()
       check("No duplicate documents", (4L, 3L, 3L), counts())
       checkWindow(2L, false)
 
-      // Add a late transaction.
+      // Add a late transaction and update its window.
       val lateInput = Seq(
         WindowCountsTest.transaction("test-5", "0-0", "12:02:00")
       ).toDF("value")
@@ -98,9 +96,7 @@ val TestDatabase = "cardsignal_mongo_test_" + System.currentTimeMillis()
       lateInput.show(false)
 
       val late = WindowCounts.validate(lateInput)
-
-     // Use the real blocklist after Bloom filter integration.
-      val confirmedLate = confirmAlerts(late, demo = true)
+      val confirmedLate = confirmAlerts(late, demo = false)
       val updatedWindows = WindowCounts.countPerWindow(transactions.unionByName(late))
 
       writeTransactionsAndAlerts(confirmedLate, TestDatabase)
@@ -125,7 +121,7 @@ val TestDatabase = "cardsignal_mongo_test_" + System.currentTimeMillis()
       println("\nWindow counts:")
       read(WindowsCollection).show(false)
 
-     println("PASS: ALL MONGODB PERSISTENCE TESTS PASSED")
+      println("PASS: ALL MONGODB PERSISTENCE TESTS PASSED")
       println(s"Database: $TestDatabase")
     } finally {
       spark.stop()

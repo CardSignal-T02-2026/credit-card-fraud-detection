@@ -28,3 +28,5 @@ Compile / run / javaOptions ++= Seq(
   "--add-opens=java.base/sun.util.calendar=ALL-UNNAMED",
   "--add-opens=java.security.jgss/sun.security.krb5=ALL-UNNAMED"
 )
+
+libraryDependencies += "cardsignal-bloom-filter" %% "cardsignal-bloom-filter" % "0.1.0-SNAPSHOT"
