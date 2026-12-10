@@ -1,282 +1,106 @@
-import java.nio.file.{Files, Path}
-import java.nio.charset.StandardCharsets
-
+import java.nio.file.Files
 import org.apache.spark.sql.DataFrame
 import org.apache.spark.sql.functions._
 
-import scala.collection.mutable
-
 object WindowCountsTest {
 
-  // Test configuration
-  val TestDate = "2026-01-01"
-  val TestCard = "0-0"
-
-  type WindowKey = (String, String)
-
-  // Create a small JSON transaction for testing.
-  def transaction(
-      id: String,
-      card: String,
-      time: String
-  ): String = {
-    s"""{"transaction_id":"$id","card_id":"$card","event_time":"${TestDate}T$time"}"""
+  def transaction(id: String, card: String, time: String): String = {
+    s"""{"transaction_id":"$id","card_id":"$card","event_time":"2026-01-01T$time"}"""
   }
 
-  // Publish one file as a separate streaming batch.
-  def publishBatch(
-      directory: Path,
-      batchNumber: Int,
-      events: Seq[String]
-  ): Unit = {
-
-    println(s"\n--- INPUT BATCH $batchNumber ---")
-    events.foreach(println)
-
-    val content = events.mkString("\n") + "\n"
-
-    val temporaryFile = Files.createTempFile(
-      directory.getParent,
-      "batch-",
-      ".tmp"
-    )
-
-    Files.write(
-      temporaryFile,
-      content.getBytes(StandardCharsets.UTF_8)
-    )
-
-    Files.move(
-      temporaryFile,
-      directory.resolve(s"batch-$batchNumber.jsonl")
-    )
-  }
-
-  // Compare expected and actual window counts.
-  def check(
-      step: String,
-      expected: Map[WindowKey, Long],
-      actual: Map[WindowKey, Long]
-  ): Unit = {
-
-    println(s"\n--- $step ---")
-    println(s"Expected: $expected")
-    println(s"Actual:   $actual")
-
-    if (expected == actual) {
-      println(s"PASS: $step")
-    } else {
-      println(s"FAIL: $step")
-      throw new AssertionError(step)
-    }
-  }
-
-  // Test normal events, accepted late events,
-  // watermark advancement and rejected late events.
   def main(args: Array[String]): Unit = {
+    val spark = WindowCounts.createSession("Window Counts Test")
 
-    val spark = WindowCounts.createSession(
-      "CardSignal Window Test"
-    )
+    val root = Files.createTempDirectory("cardsignal-test")
+    val input = Files.createDirectory(root.resolve("input"))
 
-    val testRoot = Files.createTempDirectory(
-      "cardsignal-t10-"
-    )
+    val messages = spark.readStream.text(input.toUri.toString)
+    val transactions = WindowCounts.validate(messages)
+    val windows = WindowCounts.countPerWindow(transactions)
 
-    val inputDirectory = Files.createDirectory(
-      testRoot.resolve("input")
-    )
+    var results = Map.empty[(String, String), (Long, Boolean)]
 
-    val checkpoint = testRoot.resolve("checkpoint")
+    val query = windows.writeStream
+      .outputMode("update")
+      .option("checkpointLocation", root.resolve("checkpoint").toUri.toString)
+      .foreachBatch { (batch: DataFrame, batchId: Long) =>
+        val rows = batch.select(
+          col("card_id"),
+          date_format(col("window.start"), "HH:mm"),
+          col("count"),
+          col("high_activity")
+        ).collect()
 
-    val latestCounts =
-      mutable.Map.empty[WindowKey, Long]
+        rows.foreach { row =>
+          val key = (row.getString(0), row.getString(1))
+          results = results.updated(key, (row.getLong(2), row.getBoolean(3)))
+        }
+      }
+      .start()
 
-    val activityFlags =
-      mutable.Map.empty[WindowKey, Boolean]
+    // Send one batch and wait until Spark finishes processing it.
+    def sendBatch(number: Int, events: String*): Unit = {
+      println(s"\nInput batch $number:")
+      events.foreach(println)
+
+      val file = root.resolve(s"batch-$number.json")
+      Files.writeString(file, events.mkString("\n") + "\n")
+      Files.move(file, input.resolve(file.getFileName))
+      query.processAllAvailable()
+    }
+
+    def check(name: String, expected: Map[(String, String), (Long, Boolean)]): Unit = {
+      println(s"\n$name")
+      println(s"Expected: $expected")
+      println(s"Actual:   $results")
+      assert(results == expected, s"FAIL: $name")
+      println(s"PASS: $name")
+    }
 
     try {
-      val messages = spark.readStream
-        .format("text")
-        .option("maxFilesPerTrigger", 1)
-        .load(inputDirectory.toUri.toString)
+      // Normal transactions in two windows.
+      sendBatch(1,
+        transaction("test-1", "0-0", "12:01:00"),
+        transaction("test-2", "0-0", "12:03:00"),
+        transaction("test-3", "0-0", "12:06:00"),
+        transaction("test-4", "other", "12:07:00")
+      )
 
-      val transactions =
-        WindowCounts.validate(messages)
+      val expected1 = Map(
+        ("0-0", "12:00") -> (2L, false),
+        ("0-0", "12:05") -> (1L, false),
+        ("other", "12:05") -> (1L, false)
+      )
+      check("Two windows", expected1)
 
-      val windowedCardCounts =
-        WindowCounts.countPerWindow(transactions)
+      // Late transaction accepted.
+      sendBatch(2, transaction("test-5", "0-0", "12:02:00"))
+      val expected2 = expected1.updated(("0-0", "12:00"), (3L, true))
+      check("Late event and high activity", expected2)
 
-      // Update mode emits only changed windows.
-      // Keep their latest values for our assertions.
-      val query = windowedCardCounts.writeStream
-        .outputMode("update")
-        .option(
-          "checkpointLocation",
-          checkpoint.toUri.toString
-        )
-        .foreachBatch {
-          (batch: DataFrame, batchId: Long) =>
+      // Advance the watermark to 12:20.
+      sendBatch(3, transaction("test-6", "0-0", "12:30:00"))
+      val expected3 = expected2.updated(("0-0", "12:30"), (1L, false))
+      check("Watermark advancement", expected3)
 
-            val rows = batch.select(
-              col("card_id"),
-              date_format(
-                col("window.start"),
-                "HH:mm"
-              ).as("window_start"),
-              col("count"),
-              col("high_activity")
-            ).collect()
+      val previousBatch = query.recentProgress.map(_.batchId).max
 
-            latestCounts.synchronized {
-              rows.foreach { row =>
-                val key = (
-                  row.getAs[String]("card_id"),
-                  row.getAs[String]("window_start")
-                )
+      // Very late transaction rejected.
+      sendBatch(4, transaction("test-7", "0-0", "12:04:00"))
+      check("Very late event rejected", expected3)
 
-                latestCounts(key) =
-                  row.getAs[Long]("count")
+      val dropped = query.recentProgress
+        .filter(_.batchId > previousBatch)
+        .flatMap(_.stateOperators)
+        .map(_.numRowsDroppedByWatermark)
+        .sum
 
-                activityFlags(key) =
-                  row.getAs[Boolean]("high_activity")
-              }
-            }
-        }
-        .start()
+      println(s"Rows dropped by watermark: $dropped")
+      assert(dropped == 1)
 
-      try {
-
-        // STEP 1: Normal events in two windows.
-        publishBatch(
-          inputDirectory,
-          1,
-          Seq(
-            transaction("test-1", TestCard, "12:01:00"),
-            transaction("test-2", TestCard, "12:03:00"),
-            transaction("test-3", TestCard, "12:06:00"),
-            transaction("test-4", "other", "12:07:00")
-          )
-        )
-
-        query.processAllAvailable()
-
-        val expected1 = Map(
-          (TestCard, "12:00") -> 2L,
-          (TestCard, "12:05") -> 1L,
-          ("other", "12:05") -> 1L
-        )
-
-        check(
-          "Two windows",
-          expected1,
-          latestCounts.synchronized {
-            latestCounts.toMap
-          }
-        )
-
-        assert(!activityFlags.synchronized {
-          activityFlags((TestCard, "12:00"))
-        })
-
-        // STEP 2: Late event, but still accepted.
-        publishBatch(
-          inputDirectory,
-          2,
-          Seq(
-            transaction("test-5", TestCard, "12:02:00")
-          )
-        )
-
-        query.processAllAvailable()
-
-        val expected2 = expected1.updated(
-          (TestCard, "12:00"), 3L
-        )
-
-        check(
-          "Accepted late event",
-          expected2,
-          latestCounts.synchronized {
-            latestCounts.toMap
-          }
-        )
-
-        assert(activityFlags.synchronized {
-          activityFlags((TestCard, "12:00"))
-        })
-
-        println("PASS: High activity detected")
-
-        // STEP 3: Move event time forward.
-        publishBatch(
-          inputDirectory,
-          3,
-          Seq(
-            transaction("test-6", TestCard, "12:30:00")
-          )
-        )
-
-        query.processAllAvailable()
-
-        val expected3 = expected2.updated(
-          (TestCard, "12:30"), 1L
-        )
-
-        check(
-          "Watermark advancement",
-          expected3,
-          latestCounts.synchronized {
-            latestCounts.toMap
-          }
-        )
-
-        val previousBatchId =
-          query.recentProgress.map(_.batchId).max
-
-        // STEP 4: Very late event must be dropped.
-        publishBatch(
-          inputDirectory,
-          4,
-          Seq(
-            transaction("test-7", TestCard, "12:04:00")
-          )
-        )
-
-        query.processAllAvailable()
-
-        check(
-          "Very late event rejected",
-          expected3,
-          latestCounts.synchronized {
-            latestCounts.toMap
-          }
-        )
-
-        val droppedRows = query.recentProgress
-          .filter(_.batchId > previousBatchId)
-          .flatMap(_.stateOperators)
-          .map(_.numRowsDroppedByWatermark)
-          .sum
-
-        println(
-          s"Rows dropped by watermark: $droppedRows"
-        )
-
-        assert(
-          droppedRows == 1L,
-          "Expected one event to be dropped"
-        )
-
-        println("\n==============================")
-        println("PASS: ALL T10 TESTS PASSED")
-        println("==============================")
-
-      } finally {
-        query.stop()
-      }
-
+      println("\nPASS: ALL WINDOW COUNT TESTS PASSED")
     } finally {
+      query.stop()
       spark.stop()
     }
   }
