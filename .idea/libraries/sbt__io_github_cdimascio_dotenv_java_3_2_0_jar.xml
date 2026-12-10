@@ -1,0 +1,12 @@
+<component name="libraryTable">
+  <library name="sbt: io.github.cdimascio:dotenv-java:3.2.0:jar" type="java-imported" external-system-id="SBT">
+    <properties groupId="io.github.cdimascio" artifactId="dotenv-java" version="3.2.0" baseVersion="3.2.0" />
+    <CLASSES>
+      <root url="jar://$USER_HOME$/AppData/Local/Coursier/cache/v1/https/repo1.maven.org/maven2/io/github/cdimascio/dotenv-java/3.2.0/dotenv-java-3.2.0.jar!/" />
+    </CLASSES>
+    <JAVADOC />
+    <SOURCES>
+      <root url="jar://$USER_HOME$/AppData/Local/Coursier/cache/v1/https/repo1.maven.org/maven2/io/github/cdimascio/dotenv-java/3.2.0/dotenv-java-3.2.0-sources.jar!/" />
+    </SOURCES>
+  </library>
+</component>

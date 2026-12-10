@@ -12,7 +12,7 @@ object ReplayTransactions {
     require(eventsPerSecond > 0, "Replay rate must be positive")
 
     val messages = Files
-      .readAllLines(Paths.get("data", "transactions_sample.jsonl"))
+      .readAllLines(Paths.get("data", args.lift(1).getOrElse("transactions_sample.jsonl")))
       .asScala
     require(messages.nonEmpty, "The sample file is empty")
 

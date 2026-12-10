@@ -1,0 +1,8 @@
+{
+  "selection_rule": "For this test, block card 0 for users 0, 1 and 2. These IDs are fixed across runs. Transaction fraud labels are not used.",
+  "blocked_card_ids": ["0-0", "1-0", "2-0"],
+  "test_cases": [
+    { "card_id": "0-0", "expected": "BLOCKED" },
+    { "card_id": "0-1", "expected": "UNLISTED" }
+  ]
+}
