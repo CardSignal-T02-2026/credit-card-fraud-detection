@@ -1,0 +1,12 @@
+<component name="libraryTable">
+  <library name="sbt: cardsignal-bloom-filter:cardsignal-bloom-filter_2.13:0.1.0-SNAPSHOT:jar" type="java-imported" external-system-id="SBT">
+    <properties groupId="cardsignal-bloom-filter" artifactId="cardsignal-bloom-filter_2.13" version="0.1.0-SNAPSHOT" baseVersion="0.1.0-SNAPSHOT" />
+    <CLASSES>
+      <root url="jar://$USER_HOME$/.ivy2/local/cardsignal-bloom-filter/cardsignal-bloom-filter_2.13/0.1.0-SNAPSHOT/jars/cardsignal-bloom-filter_2.13.jar!/" />
+    </CLASSES>
+    <JAVADOC />
+    <SOURCES>
+      <root url="jar://$USER_HOME$/.ivy2/local/cardsignal-bloom-filter/cardsignal-bloom-filter_2.13/0.1.0-SNAPSHOT/srcs/cardsignal-bloom-filter_2.13-sources.jar!/" />
+    </SOURCES>
+  </library>
+</component>

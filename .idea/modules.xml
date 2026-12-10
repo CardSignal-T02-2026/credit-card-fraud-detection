@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project version="4">
+  <component name="ProjectModuleManager">
+    <modules>
+      <module fileurl="file://$PROJECT_DIR$/.idea/modules/credit-card-fraud-detection/CardSignal.iml" filepath="$PROJECT_DIR$/.idea/modules/credit-card-fraud-detection/CardSignal.iml" />
+      <module fileurl="file://$PROJECT_DIR$/.idea/modules/credit-card-fraud-detection/CardSignal.CardSignal-build.iml" filepath="$PROJECT_DIR$/.idea/modules/credit-card-fraud-detection/CardSignal.CardSignal-build.iml" />
+      <module fileurl="file://$PROJECT_DIR$/.idea/modules/credit-card-fraud-detection/CardSignal.main.iml" filepath="$PROJECT_DIR$/.idea/modules/credit-card-fraud-detection/CardSignal.main.iml" />
+      <module fileurl="file://$PROJECT_DIR$/.idea/modules/credit-card-fraud-detection/CardSignal.test.iml" filepath="$PROJECT_DIR$/.idea/modules/credit-card-fraud-detection/CardSignal.test.iml" />
+      <module fileurl="file://$PROJECT_DIR$/.idea/credit-card-fraud-detection.iml" filepath="$PROJECT_DIR$/.idea/credit-card-fraud-detection.iml" />
+    </modules>
+  </component>
+</project>

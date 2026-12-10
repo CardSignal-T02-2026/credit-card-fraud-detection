@@ -1,0 +1,12 @@
+<component name="libraryTable">
+  <library name="sbt: org.wildfly.openssl:wildfly-openssl:2.2.5.Final:jar" type="java-imported" external-system-id="SBT">
+    <properties groupId="org.wildfly.openssl" artifactId="wildfly-openssl" version="2.2.5.Final" baseVersion="2.2.5.Final" />
+    <CLASSES>
+      <root url="jar://$USER_HOME$/AppData/Local/Coursier/cache/v1/https/repo1.maven.org/maven2/org/wildfly/openssl/wildfly-openssl/2.2.5.Final/wildfly-openssl-2.2.5.Final.jar!/" />
+    </CLASSES>
+    <JAVADOC />
+    <SOURCES>
+      <root url="jar://$USER_HOME$/AppData/Local/Coursier/cache/v1/https/repo1.maven.org/maven2/org/wildfly/openssl/wildfly-openssl/2.2.5.Final/wildfly-openssl-2.2.5.Final-sources.jar!/" />
+    </SOURCES>
+  </library>
+</component>

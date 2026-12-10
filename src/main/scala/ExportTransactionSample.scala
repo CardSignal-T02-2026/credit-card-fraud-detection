@@ -24,7 +24,7 @@ object ExportTransactionSample {
       .getOrCreate()
 
     try {
-      val sampleSize = 100
+      val sampleSize = args.headOption.map(_.toInt).getOrElse(100)
       val rows = CloudDataReader.read(spark).take(sampleSize)
 
       require(
@@ -54,7 +54,7 @@ object ExportTransactionSample {
         events.toDF("transaction_id", "card_id", "event_time").toJSON
 
       val jsonLines = messages.collect().toList
-      val output = Paths.get("data", "transactions_sample.jsonl")
+      val output = Paths.get("data", args.lift(1).getOrElse("transactions_sample.jsonl"))
 
       Files.write(output, jsonLines.asJava, UTF_8)
 
