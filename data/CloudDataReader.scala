@@ -1,3 +1,6 @@
+package data
+
+
 import org.apache.spark.sql.{SparkSession, DataFrame}
 import io.github.cdimascio.dotenv.Dotenv
 

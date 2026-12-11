@@ -1,3 +1,6 @@
+package spark
+
+
 import java.nio.file.Files
 import org.apache.spark.sql.DataFrame
 import org.apache.spark.sql.functions._

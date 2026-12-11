@@ -1,3 +1,6 @@
+package producer
+
+
 import java.nio.file.{Files, Paths}
 import java.util.Properties
 import java.util.concurrent.TimeUnit
