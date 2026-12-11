@@ -22,7 +22,7 @@ object Main {
       df.printSchema()
 
       println("Reading first 5 rows...")
-      df.show(10000)
+      df.show(5)
 
     } finally spark.stop()
   }

@@ -206,6 +206,7 @@
     <orderEntry type="library" name="sbt: org.apache.spark:spark-token-provider-kafka-0-10_2.13:4.2.0:jar" level="project" />
     <orderEntry type="library" name="sbt: org.apache.commons:commons-pool2:2.13.1:jar" level="project" />
     <orderEntry type="library" name="sbt: com.lihaoyi:ujson_2.13:3.3.0:jar" level="project" />
+    <orderEntry type="library" name="sbt: org.openjdk.jol:jol-core:0.17:jar" level="project" />
     <orderEntry type="library" name="sbt: com.google.guava:guava:32.0.0-jre:jar" level="project" />
     <orderEntry type="library" name="sbt: org.mongodb:bson:5.1.4:jar" level="project" />
     <orderEntry type="library" name="sbt: org.mongodb:mongodb-driver-core:5.1.4:jar" level="project" />

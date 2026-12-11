@@ -1,4 +1,0 @@
-Kafka topic: card-transactions, partition: 0, offsets: [102, 10102)
-Kafka records read: 10000
-Accepted by transaction validation: 10000
-Rejected by transaction validation: 0
