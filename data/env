@@ -1,6 +1,0 @@
-B2_KEY_ID=003a145d284ae6b0000000003
-B2_APP_KEY=K003xgQITmYoYuOFlqe0bEfTSbunjCU
-B2_ENDPOINT=https://s3.eu-central-003.backblazeb2.com
-B2_REGION=eu-central-003
-B2_BUCKET=credit-card-fraud-detection
-B2_FILE=credit_card_transactions-ibm_v2.csv

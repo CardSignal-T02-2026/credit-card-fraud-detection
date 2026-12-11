@@ -26,7 +26,15 @@ Compile / run / javaOptions ++= Seq(
   "--add-opens=java.base/sun.nio.cs=ALL-UNNAMED",
   "--add-opens=java.base/sun.security.action=ALL-UNNAMED",
   "--add-opens=java.base/sun.util.calendar=ALL-UNNAMED",
-  "--add-opens=java.security.jgss/sun.security.krb5=ALL-UNNAMED"
+  "--add-opens=java.security.jgss/sun.security.krb5=ALL-UNNAMED",
+  "--add-exports=jdk.naming.dns/com.sun.jndi.dns=java.naming"
+)
+
+addCommandAlias(
+  "atlasRead",
+  """;set libraryDependencies := libraryDependencies.value.filterNot(_.name == "cardsignal-bloom-filter")""" +
+    """;set Compile / sources := (Compile / sources).value.filter(_.getName == "ReadAtlasTransactions.scala")""" +
+    ";runMain ReadAtlasTransactions"
 )
 
 libraryDependencies += "cardsignal-bloom-filter" %% "cardsignal-bloom-filter" % "0.1.0-SNAPSHOT"
