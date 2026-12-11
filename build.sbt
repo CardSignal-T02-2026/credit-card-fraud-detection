@@ -13,6 +13,7 @@ Compile / run / fork := true
 Compile / run / outputStrategy := Some(StdoutOutput)
 Compile / run / javaOptions ++= Seq(
   "-Xmx2g",
+  "-Dspark.log.level=WARN",
   "--add-opens=java.base/java.lang=ALL-UNNAMED",
   "--add-opens=java.base/java.lang.invoke=ALL-UNNAMED",
   "--add-opens=java.base/java.lang.reflect=ALL-UNNAMED",
