@@ -1,3 +1,6 @@
+package producer
+
+import spark.WindowCounts
 import java.nio.file.{Files, Paths}
 
 object VerifyReplay {

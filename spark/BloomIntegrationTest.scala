@@ -1,3 +1,5 @@
+package spark
+
 object BloomIntegrationTest {
   def main(args: Array[String]): Unit = {
     val spark = WindowCounts.createSession("Bloom integration test")

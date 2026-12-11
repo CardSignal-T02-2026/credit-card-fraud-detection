@@ -1,3 +1,5 @@
+package analytics
+
 import io.github.cdimascio.dotenv.Dotenv
 import org.apache.spark.sql.{DataFrame, SparkSession}
 import org.apache.spark.sql.types.StructType
