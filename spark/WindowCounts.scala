@@ -27,7 +27,7 @@ object WindowCounts {
       .format("kafka")
       .option("kafka.bootstrap.servers", "localhost:9092")
       .option("subscribe", "card-transactions")
-      .option("startingOffsets", "earliest")
+      .option("startingOffsets", """{"card-transactions":{"0":10102}}""")
       .load()
 
     validate(messages)

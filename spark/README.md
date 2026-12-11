@@ -1,267 +1,71 @@
-# Spark Structured Streaming
+# CardSignal Spark Streaming
 
-## Overview
+The `spark/` directory contains the Scala programs that read transactions from Kafka, validate their fields, check cards against the project blocklist, and write results to MongoDB. It also includes four checks that exercise these operations with small, reproducible inputs.
 
-CardSignal processes credit card transactions from Kafka using Spark Structured Streaming. The pipeline validates transactions, counts activity per card in five-minute event-time windows and stores results in MongoDB.
+## Streaming programs
 
-## Data flow
+| Program | What it does |
+| --- | --- |
+| [ReadKafkaTransactions.scala](ReadKafkaTransactions.scala) | Reads `card-transactions` from the earliest available Kafka offset and displays each message's validation status in the console preview. Invalid rows carry the reason for failure. |
+| [WindowCounts.scala](WindowCounts.scala) | Validates incoming transactions and groups them by card and five-minute UTC window. Running the object directly prints updated window counts. |
+| [WriteResultsToMongo.scala](WriteResultsToMongo.scala) | Uses the validator from `WindowCounts` and starts two streaming queries. One writes transactions and confirmed alerts. The other writes updated window counts. |
 
-Kafka (`card-transactions`)
-→ Parse and validate transactions
-→ Individual transactions and blocked-card confirmation
-→ Five-minute window aggregation
-→ MongoDB
+A valid message contains a nonblank `transaction_id`, a nonblank `card_id`, and a readable `event_time`. A transaction can pass this format check and still trigger a blocked-card alert.
 
-The application uses two independent streaming queries with separate checkpoints.
+## Connect the Bloom library
 
-## T10 – Event-time window aggregation
+The card checker lives in the team's [cardsignal-bloom-filter repository](https://github.com/CardSignal-T02-2026/cardsignal-bloom-filter). Use JDK 21 and the **IntelliJ sbt shell** for each project.
 
-The `WindowCounts.scala` object groups valid transactions by card ID and five-minute event-time windows.
+1. Open `cardsignal-bloom-filter` and run `publishLocal` in its sbt shell. This publishes a JAR on your machine containing `BlockedCardChecker` and the reference blocklist.
+2. Open `credit-card-fraud-detection`. Its [build.sbt](../build.sbt) already declares the dependency shown below. Run `compile` in this project's sbt shell.
 
-### Configuration
+   ```scala
+   libraryDependencies += "cardsignal-bloom-filter" %% "cardsignal-bloom-filter" % "0.1.0-SNAPSHOT"
+   ```
 
-| Setting | Value |
-|---|---|
-| Window size | 5 minutes |
-| Watermark delay | 10 minutes |
-| High-activity threshold | 3 transactions |
-| Output mode | Update |
-| Time zone | UTC |
+3. Run `runMain spark.BloomIntegrationTest` in the same shell. The test calls the writer's `confirmAlerts` function. On success it prints `PASS: Spark verified all 3 cards using the packaged blocklist`.
 
-Event time represents when a transaction occurred, rather than when Spark received it.
+During normal operation, `confirmAlerts` loads `/cardsignal/bloom/blocked_cards_reference.json` from the JAR and calls the checker for each card ID. The integration test covers all three outcomes.
 
-The ten-minute watermark allows delayed transactions to update older windows while limiting the amount of aggregation state retained by Spark. A longer watermark provides greater tolerance for late data but requires more memory and delays window finalization.
+| Test card | `bloom_match` | `exact_check` | `confirmed_alert` |
+| --- | --- | --- | --- |
+| `0-1` | `false` | `SKIPPED` | `false` |
+| `56-0` | `true` | `UNLISTED` | `false` |
+| `0-0` | `true` | `BLOCKED` | `true` |
 
-A card is provisionally flagged as having unusually high activity when at least three transactions occur within the same five-minute window. This threshold is above the maximum observed count in the small transaction sample and requires team agreement before final adoption.
+A Bloom match triggers an exact lookup. The `56-0` case shows why this matters. The filter returns a possible match, but the card is absent from the reference list, so Spark records no alert.
 
-High activity does not automatically mean that a card is blocked or that fraud has occurred.
+## What MongoDB stores
 
-### Late-event example
+| Collection | One document per | Stored result |
+| --- | --- | --- |
+| `transactions` | Valid transaction ID | Card ID, event time, and the three blocklist decision fields shown above. |
+| `alerts` | Transaction with a confirmed blocklist match | Transaction ID, card ID, and the alert type `blocked_card`. |
+| `window_counts` | Card ID and five-minute window | UTC window boundaries, transaction count, and `high_activity`. |
 
-| Batch | Event time | Result |
-|---|---|---|
-| 1 | 12:01, 12:03 | First window count = 2 |
-| 1 | 12:06 | Second window count = 1 |
-| 2 | 12:02 | Late event accepted; first count = 3 |
-| 3 | 12:30 | Watermark advances to 12:20 |
-| 4 | 12:04 | Very late event rejected |
+Window counts use the time the transaction occurred. A third transaction on the same card in the same window sets `high_activity` to `true`. A ten-minute watermark delay lets late events update windows while Spark still holds their state. Each query tracks its own checkpoint. Retrying an output batch replaces documents with the same IDs. Republishing the input to Kafka can increase window counts.
 
-Update mode is used so that changed window counts are emitted immediately. Once the watermark has advanced sufficiently, expired windows are removed from Spark's internal state.
+## Run the streams
 
-## T11 – MongoDB persistence
+Start Kafka at `localhost:9092` with the topic `card-transactions` available. From the main project's **sbt shell**, choose the program for the output you need.
 
-The `WriteResultsToMongo.scala` object writes streaming results to three MongoDB collections using foreachBatch.
+| Command | Output |
+| --- | --- |
+| `runMain spark.ReadKafkaTransactions` | Console preview of transaction IDs, card IDs, event times, and validation status. A new run can show older samples first. |
+| `runMain spark.WindowCounts` | Console preview of updated counts per card and window. |
+| `runMain spark.WriteResultsToMongo` | Writes all three MongoDB collections. For the Atlas replay, the team configured `MONGODB_URI` and `MONGODB_DATABASE` in `data/.env` and used the database `cardsignal_test`. |
 
-Individual transactions use append output mode, while window counts use update output mode.
+## Run the checks
 
-### Transactions
+Each check creates its own input, so Kafka can be stopped. Run the command in the main project's **sbt shell**.
 
-Stores valid individual transactions.
+| Check | Command | What to look for |
+| --- | --- | --- |
+| [BloomIntegrationTest.scala](BloomIntegrationTest.scala) | `runMain spark.BloomIntegrationTest` | The packaged checker returns the three decisions shown above. |
+| [MongoConnectionCheck.scala](MongoConnectionCheck.scala) | `runMain spark.MongoConnectionCheck` | Local MongoDB at `localhost:27017` returns the sample row `sample-v1-row-1` with amount `134.09` and `fraud_label=false`. |
+| [MongoWriteTest.scala](MongoWriteTest.scala) | `runMain spark.MongoWriteTest` | Uses a timestamped test database on the configured MongoDB server. Repeating the initial batch preserves 4 transactions, 3 alerts, and 3 windows. Adding the late transaction changes the totals to 5, 4, and 3. |
+| [WindowCountsTest.scala](WindowCountsTest.scala) | `runMain spark.WindowCountsTest` | Reads temporary files as a stream. One late event raises a window count from 2 to 3 and sets `high_activity`. A later event for the expired window is dropped. |
 
-Example:
+## Results from the 100,000-transaction replay
 
-```json
-{
-  "_id": "test-1",
-  "transaction_id": "test-1",
-  "card_id": "0-0",
-  "event_time": "2026-01-01T12:01:00Z",
-  "confirmed_alert": true
-}
-```
-
-### Alerts
-
-Stores blocked-card alerts only when confirmed_alert is true.
-
-Example:
-
-```json
-{
-  "_id": "test-1:blocked_card",
-  "transaction_id": "test-1",
-  "card_id": "0-0",
-  "alert_type": "blocked_card"
-}
-```
-
-### Window counts
-
-Stores the latest count for each card and five-minute window.
-
-Example:
-
-```json
-{
-  "_id": "0-0:1767268800:1767269100",
-  "card_id": "0-0",
-  "window_start": "2026-01-01T12:00:00Z",
-  "window_end": "2026-01-01T12:05:00Z",
-  "count": 3,
-  "high_activity": true
-}
-```
-
-Timestamp fields are stored as BSON dates in MongoDB.
-
-### Idempotent writes
-
-All collections use deterministic document IDs together with the following MongoDB connector options:
-
-- idFieldList = _id
-- operationType = replace
-- upsertDocument = true
-
-An upsert inserts a new document when its ID does not exist and replaces an existing document when the ID already exists.
-
-Repeating the same output batch does not create duplicate documents. Republishing transactions to Kafka is different and may increase aggregation counts because input deduplication is not implemented.
-
-### T09 integration
-
-The confirmAlerts function provides a temporary integration point for the Bloom filter and exact blocklist implementation.
-
-With the --demo-blocklist argument, card 0-0 is treated as blocked for demonstration purposes.
-
-Without the argument, blocked-card alerts are disabled until T09 is integrated.
-
-The final implementation must use exact blocklist confirmation rather than relying solely on Bloom filter matches.
-
-## How to run
-
-Run all commands from the repository root.
-
-Requirements:
-
-- Java 21
-- sbt
-- Kafka available at localhost:9092
-- MongoDB available at localhost:27017
-
-Use the team's existing Kafka and MongoDB startup configuration. No additional Scala dependencies are required.
-
-Compile:
-
-```bash
-sbt compile
-```
-
-Check the MongoDB connection:
-
-```bash
-sbt "runMain MongoConnectionCheck"
-```
-
-Run the T10 console application:
-
-```bash
-sbt "runMain WindowCounts"
-```
-
-Alternatively, start the MongoDB streaming application in demo mode:
-
-```bash
-sbt "runMain WriteResultsToMongo --demo-blocklist"
-```
-
-In a separate terminal, replay the sample transactions:
-
-```bash
-sbt "runMain ReplayTransactions 5"
-```
-
-The argument 5 specifies five transactions per second.
-
-## Testing
-
-### T10 streaming test
-
-```bash
-sbt "runMain WindowCountsTest"
-```
-
-The test creates deterministic streaming micro-batches using temporary files. Kafka and MongoDB are not required.
-
-Verified results:
-
-- Correct counts in two five-minute windows.
-- Accepted late transaction.
-- High-activity detection.
-- Watermark advancement.
-- Rejection of one very late transaction.
-
-Result: PASS – all T10 tests passed.
-
-### T11 MongoDB test
-
-```bash
-sbt "runMain MongoWriteTest"
-```
-
-This test requires MongoDB but does not require Kafka. It creates an isolated test database and verifies the actual writer functions.
-
-Verified document counts:
-
-| Operation | Transactions | Alerts | Windows |
-|---|---|---|---|
-| First batch | 4 | 3 | 3 |
-| Repeated first batch | 4 | 3 | 3 |
-| Updated batch | 5 | 4 | 3 |
-| Repeated updated batch | 5 | 4 | 3 |
-
-The first window was successfully updated from count 2 to count 3 without creating another document.
-
-Result: PASS – all T11 MongoDB tests passed.
-
-Both deterministic tests passed on December 7, 2026.
-
-The full Kafka-to-MongoDB streaming pipeline and actual T09 integration still require verification.
-
-## How to change settings
-
-In WindowCounts.scala:
-
-- WindowSize changes the aggregation interval.
-- WatermarkDelay changes the allowed event-time lateness.
-- ActivityThreshold changes the high-activity rule.
-- KafkaServer and KafkaTopic configure the input source.
-
-In WriteResultsToMongo.scala:
-
-- MongoUri configures the MongoDB connection.
-- MongoDatabase selects the database.
-- TransactionsCollection, AlertsCollection and WindowsCollection select the collection names.
-
-Changing stateful aggregation settings may require fresh checkpoints.
-
-## Checkpoints
-
-Streaming progress is stored under the checkpoints directory.
-
-Each streaming query has its own checkpoint to prevent conflicts and support recovery.
-
-Stop the application before resetting checkpoints. Only delete checkpoints when intentionally resetting a disposable test run.
-
-Removing checkpoints may cause previously consumed Kafka messages to be processed again.
-
-## Troubleshooting
-
-| Problem | Solution |
-|---|---|
-| Kafka connection refused | Check that the broker is running on port 9092. |
-| MongoDB connection refused | Start the existing MongoDB server and run MongoConnectionCheck. |
-| No alerts generated | Enable demonstration mode or integrate T09. |
-| Checkpoint conflicts | Stop active queries and use separate checkpoint directories. |
-| JVM add-opens errors | Run through sbt and retain the existing build.sbt Java options. |
-| Java not recognized | Check JAVA_HOME and the Windows PATH. |
-| Duplicate configuration key warnings | Verify the test assertions. These warnings did not prevent successful MongoDB writes in the tested environment. |
-| Unexpectedly high counts | Check whether the same transactions were published to Kafka multiple times. |
-
-## Development status
-
-T10 and T11 implementations have passed their deterministic tests using the existing project dependencies.
-
-Remaining integration work:
-
-- Integrate the actual T09 blocklist confirmation.
-- Verify the full Kafka-to-MongoDB streaming pipeline.
-- Confirm the high-activity threshold with the team.
+All **100,000 transactions** passed format validation and were stored in Atlas. Spark wrote **59 confirmed alerts across 2 distinct blocked cards** and **99,992 card-and-window documents**. Card `0-0` appeared in 21 alerted transactions and `2-0` in 38. The third card on the project's test blocklist, `1-0`, did not appear in this sample. The 59 alerted transactions are included in the 100,000 valid transactions.

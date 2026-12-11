@@ -6,6 +6,18 @@
   <component name="NewModuleRootManager" LANGUAGE_LEVEL="JDK_21">
     <output url="file://$MODULE_DIR$/../../../target/scala-2.13/classes" />
     <exclude-output />
+    <content url="file://$MODULE_DIR$/../../../analytics">
+      <sourceFolder url="file://$MODULE_DIR$/../../../analytics" isTestSource="false" />
+    </content>
+    <content url="file://$MODULE_DIR$/../../../data">
+      <sourceFolder url="file://$MODULE_DIR$/../../../data" isTestSource="false" />
+    </content>
+    <content url="file://$MODULE_DIR$/../../../producer">
+      <sourceFolder url="file://$MODULE_DIR$/../../../producer" isTestSource="false" />
+    </content>
+    <content url="file://$MODULE_DIR$/../../../spark">
+      <sourceFolder url="file://$MODULE_DIR$/../../../spark" isTestSource="false" />
+    </content>
     <content url="file://$MODULE_DIR$/../../../src/main">
       <sourceFolder url="file://$MODULE_DIR$/../../../src/main/scala" isTestSource="false" />
     </content>
@@ -207,6 +219,7 @@
     <orderEntry type="library" name="sbt: org.apache.spark:spark-token-provider-kafka-0-10_2.13:4.2.0:jar" level="project" />
     <orderEntry type="library" name="sbt: org.apache.commons:commons-pool2:2.13.1:jar" level="project" />
     <orderEntry type="library" name="sbt: com.lihaoyi:ujson_2.13:3.3.0:jar" level="project" />
+    <orderEntry type="library" name="sbt: org.openjdk.jol:jol-core:0.17:jar" level="project" />
     <orderEntry type="library" name="sbt: com.google.guava:guava:32.0.0-jre:jar" level="project" />
     <orderEntry type="library" name="sbt: org.mongodb:bson:5.1.4:jar" level="project" />
     <orderEntry type="library" name="sbt: org.mongodb:mongodb-driver-core:5.1.4:jar" level="project" />

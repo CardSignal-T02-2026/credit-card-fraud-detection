@@ -5,8 +5,9 @@ import org.apache.spark.sql.DataFrame
 import org.apache.spark.sql.functions._
 
 object WriteResultsToMongo {
-  val MongoUri = "mongodb://localhost:27017"
-  val MongoDatabase = "cardsignal_test"
+  private val env = io.github.cdimascio.dotenv.Dotenv.configure().directory("./data").load()
+  val MongoUri = env.get("MONGODB_URI")
+  val MongoDatabase = env.get("MONGODB_DATABASE")
 
   val TransactionsCollection = "transactions"
   val AlertsCollection = "alerts"
@@ -84,7 +85,7 @@ object WriteResultsToMongo {
   def main(args: Array[String]): Unit = {
     val spark = WindowCounts.createSession("MongoDB Results")
     val demo = args.contains("--demo-blocklist")
-    val suffix = if (demo) "-demo" else ""
+    val suffix = if (demo) "-demo" else "-100k-10102"
 
     try {
       val transactions = WindowCounts.readTransactions(spark)
