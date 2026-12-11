@@ -30,6 +30,12 @@ Compile / run / javaOptions ++= Seq(
   "--add-exports=jdk.naming.dns/com.sun.jndi.dns=java.naming"
 )
 
+Compile / unmanagedSourceDirectories ++= {
+  val root = baseDirectory.value
+  Seq("data", "producer", "spark", "analytics").map(folder => root / folder)
+}
+
+
 addCommandAlias(
   "atlasRead",
   """;set libraryDependencies := libraryDependencies.value.filterNot(_.name == "cardsignal-bloom-filter")""" +
