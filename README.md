@@ -157,5 +157,5 @@ To inspect live Kafka input, run `runMain spark.ReadKafkaTransactions`. To inspe
 
 ## Team
 
-Sana Saleh · Nedal Shoqo · Tariq Abu Alsoud
+Nedal Shoqo · Sana Saleh · Tariq Abu Alsoud
 
