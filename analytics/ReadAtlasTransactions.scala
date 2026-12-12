@@ -135,6 +135,22 @@ object ReadAtlasTransactions {
           |WHERE confirmed_alert = TRUE
           |ORDER BY valid_transactions.event_time DESC, transaction_id""".stripMargin)
 
+      // 3e. Transaction and alert counts in five-minute windows.
+      val fiveMinuteActivity = spark.sql(
+        """SELECT
+          |  DATE_FORMAT(w.start, 'yyyy-MM-dd HH:mm:ss') AS window_start,
+          |  DATE_FORMAT(w.end, 'yyyy-MM-dd HH:mm:ss') AS window_end,
+          |  COUNT(*) AS transaction_count,
+          |  CASE WHEN COUNT(confirmed_alert) > 0
+          |       THEN COUNT(CASE WHEN confirmed_alert THEN 1 END)
+          |  END AS alert_count
+          |FROM (
+          |  SELECT WINDOW(event_time, '5 minutes') AS w, confirmed_alert
+          |  FROM valid_transactions
+          |)
+          |GROUP BY w
+          |ORDER BY window_start""".stripMargin)
+
       val dailyTransactions = dailyActivity.select("date", "transaction_count").orderBy("date")
       val dailyBlockedAlerts = dailyActivity.where("alert_count IS NOT NULL")
         .select("date", "alert_count").orderBy("date")
@@ -151,6 +167,7 @@ object ReadAtlasTransactions {
       writeCsv(dailyActivity, output.resolve("daily_activity.csv"))
       writeCsv(monthlyActivity, output.resolve("monthly_activity.csv"))
       writeCsv(confirmedAlerts, output.resolve("confirmed_alerts.csv"))
+      writeCsv(fiveMinuteActivity, output.resolve("five_minute_activity.csv"))
 
       println(s"CSV files saved to $output")
     } finally {
