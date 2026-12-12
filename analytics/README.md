@@ -43,7 +43,7 @@ For each recorded window, the query calculates:
 
 The results are sorted chronologically and exported to `analytics/results/five_minute_activity.csv`.
 
-This export supports the five-minute transaction trends required by the CardSignal results dashboard (T15 / KAN-16).
+This export supports the five-minute transaction trends required by the CardSignal results dashboard (KAN-16).
 
 Implementation commit: `59ad1d7`.
 
