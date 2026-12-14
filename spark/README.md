@@ -43,7 +43,15 @@ A Bloom match triggers an exact lookup. The `56-0` case shows why this matters. 
 | `alerts` | Transaction with a confirmed blocklist match | Transaction ID, card ID, and the alert type `blocked_card`. |
 | `window_counts` | Card ID and five-minute window | UTC window boundaries, transaction count, and `high_activity`. |
 
-Window counts use the time the transaction occurred. A third transaction on the same card in the same window sets `high_activity` to `true`. A ten-minute watermark delay lets late events update windows while Spark still holds their state. Each query tracks its own checkpoint. Retrying an output batch replaces documents with the same IDs. Republishing the input to Kafka can increase window counts.
+The aggregation keeps a set of distinct `transaction_id` values for each card and five-minute event-time window. A repeated ID in that group counts once, including copies in later batches. Different IDs at the same timestamp count separately. The third distinct ID sets `high_activity` to `true`. Casting the set size to `long` preserves the existing MongoDB count type.
+
+The ten-minute watermark delay lets late events update open windows. Spark retains IDs for each open group, so memory usage grows with the number of distinct transactions in active windows. The replay assumes a transaction keeps the same card and event time. An ID assigned to another card or another window belongs to a separate group.
+
+### Window checkpoints
+
+The aggregation now stores sets of IDs. Its state is incompatible with checkpoints that stored only counters. The console uses `checkpoints/window-counts-v2`. The MongoDB window query uses `checkpoints/window-persistence-v2` plus the existing run suffix. The transaction and alert query keeps its existing checkpoint path.
+
+Keep old checkpoints intact. A new window checkpoint reads from the earliest retained Kafka offset. Before running against a database with historical results, verify that the source contains exactly the intended replay. A partial history can overwrite complete totals. For an isolated run, use a clean checkout, an empty test database and a separate local Kafka environment. To test the change without either service, run `runMain spark.WindowCountsTest`.
 
 ## Run the streams
 
@@ -66,7 +74,7 @@ Each check creates its own input, so Kafka can be stopped. Run the command in th
 | [BloomIntegrationTest.scala](BloomIntegrationTest.scala) | `runMain spark.BloomIntegrationTest` | The packaged checker returns the three decisions shown above. |
 | [MongoConnectionCheck.scala](MongoConnectionCheck.scala) | `runMain spark.MongoConnectionCheck` | Local MongoDB at `localhost:27017` returns the sample row `sample-v1-row-1` with amount `134.09` and `fraud_label=false`. |
 | [MongoWriteTest.scala](MongoWriteTest.scala) | `runMain spark.MongoWriteTest` | Uses a timestamped test database on the configured MongoDB server. Repeating the initial batch preserves 4 transactions, 3 alerts, and 3 windows. Adding the late transaction changes the totals to 5, 4, and 3. |
-| [WindowCountsTest.scala](WindowCountsTest.scala) | `runMain spark.WindowCountsTest` | Reads temporary files as a stream. One late event raises a window count from 2 to 3 and sets `high_activity`. A later event for the expired window is dropped. |
+| [WindowCountsTest.scala](WindowCountsTest.scala) | `runMain spark.WindowCountsTest` | Reads temporary files as a stream. Replaying an earlier ID leaves the count at 2 and `high_activity` false. Two copies of a new late ID raise the count to 3 and set `high_activity` true. An event for the expired window is dropped. |
 
 ## Results from the 100,000-transaction replay
 

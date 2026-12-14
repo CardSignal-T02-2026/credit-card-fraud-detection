@@ -33,7 +33,7 @@ flowchart TD
 
 **Validation and card checks.** Spark accepts parseable events with nonblank transaction and card IDs and a readable timestamp. For each valid event, the Bloom filter first tests the card ID. A negative result skips the exact lookup. A possible match triggers an exact lookup against the packaged test blocklist. Only a confirmed match produces an alert.
 
-**Window counts.** A second query groups valid transactions by card and five-minute UTC event-time window. Three or more transactions on the same card in one window set `high_activity=true`. A ten-minute watermark delay allows late arrivals to update windows whose state Spark still holds. This activity flag and a blocked-card alert answer different questions about the same event stream.
+**Window counts.** A second query counts distinct `transaction_id` values for each card and five-minute UTC event-time window. Three or more distinct transactions on the same card in one window set `high_activity=true`. A ten-minute watermark delay allows late arrivals to update windows whose state Spark still holds. This activity flag and a blocked-card alert answer different questions about the same event stream.
 
 | MongoDB collection | One document represents | Example fields |
 | --- | --- | --- |
@@ -129,7 +129,7 @@ C:\kafka\bin\windows\kafka-get-offsets.bat --bootstrap-server localhost:9092 --t
 
 The quick check uses [transactions_smoke.jsonl](data/transactions_smoke.jsonl). Expect Kafka to acknowledge 20 messages and the verifier to report 20 accepted and 0 rejected. With the packaged blocklist, this sample produces zero blocked-card alerts. The historical offsets in [Verified replay](#verified-replay) apply only to that earlier run.
 
-The writer uses stable document IDs and upserts, so retrying an output batch replaces the corresponding documents. Publishing the input file again creates new Kafka messages and can increase window counts. To analyze an existing Atlas run, go directly to the export below.
+The writer uses stable document IDs and upserts, so retrying an output batch replaces the corresponding documents. Publishing the input file again creates new Kafka messages. Each transaction ID counts once within its card and window, even if Kafka delivers multiple copies across batches. See the [window checkpoint notes](spark/README.md#window-checkpoints) before starting an upgraded writer. To analyze an existing Atlas run, go directly to the export below.
 
 ## Analytics exports
 
@@ -162,7 +162,7 @@ The completed full-sample run printed `Stored transactions analyzed: 100000`. Th
 | IntelliJ sbt shell command | What it verifies |
 | --- | --- |
 | `runMain spark.BloomIntegrationTest` | Confirms a listed card, skips a definite negative, and clears a Bloom false positive using the exact lookup. |
-| `runMain spark.WindowCountsTest` | Checks five-minute counts, high activity, an accepted late event, and an event dropped after a window expires. Uses a local file stream. |
+| `runMain spark.WindowCountsTest` | Checks five-minute counts, duplicates within and across batches, high activity, an accepted late event, and an event dropped after a window expires. Uses a local file stream. |
 | `runMain spark.MongoConnectionCheck` | Writes and reads back a sample row against local MongoDB at `localhost:27017`. |
 | `runMain spark.MongoWriteTest` | Checks transactions, alerts, window updates, and repeated writes in a separate timestamped test database on the configured MongoDB server. |
 

@@ -76,20 +76,27 @@ object WindowCountsTest {
       )
       check("Two windows", expected1)
 
-      // Late transaction accepted.
-      sendBatch(2, transaction("test-5", "0-0", "12:02:00"))
+      // Replaying an earlier transaction must not trigger high activity.
+      sendBatch(2, transaction("test-1", "0-0", "12:01:00"))
+      check("Duplicate across batches ignored", expected1)
+
+      // Two copies of one new late transaction should raise the count only once.
+      val late = transaction("test-5", "0-0", "12:02:00")
+      sendBatch(3, late, late)
+
       val expected2 = expected1.updated(("0-0", "12:00"), (3L, true))
-      check("Late event and high activity", expected2)
+      check("Duplicate within a batch ignored and high activity detected", expected2)
 
       // Advance the watermark to 12:20.
-      sendBatch(3, transaction("test-6", "0-0", "12:30:00"))
+      sendBatch(4, transaction("test-6", "0-0", "12:30:00"))
+
       val expected3 = expected2.updated(("0-0", "12:30"), (1L, false))
       check("Watermark advancement", expected3)
 
       val previousBatch = query.recentProgress.map(_.batchId).max
 
       // Very late transaction rejected.
-      sendBatch(4, transaction("test-7", "0-0", "12:04:00"))
+      sendBatch(5, transaction("test-7", "0-0", "12:04:00"))
       check("Very late event rejected", expected3)
 
       val dropped = query.recentProgress

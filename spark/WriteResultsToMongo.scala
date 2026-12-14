@@ -100,7 +100,7 @@ object WriteResultsToMongo {
 
       WindowCounts.countPerWindow(transactions).writeStream
         .outputMode("update")
-        .option("checkpointLocation", "checkpoints/window-persistence" + suffix)
+        .option("checkpointLocation", "checkpoints/window-persistence-v2" + suffix)
         .foreachBatch { (batch: DataFrame, id: Long) =>
           writeWindows(batch, MongoDatabase)
         }

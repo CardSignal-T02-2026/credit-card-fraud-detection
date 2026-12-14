@@ -55,7 +55,8 @@ object WindowCounts {
     transactions
       .withWatermark("event_time", WatermarkDelay)
       .groupBy(window(col("event_time"), WindowSize), col("card_id"))
-      .count()
+      // Count each transaction ID once per card and five-minute window.
+      .agg(size(collect_set(col("transaction_id"))).cast("long").as("count"))
       .withColumn("high_activity", col("count") >= ActivityThreshold)
   }
 
@@ -66,7 +67,7 @@ object WindowCounts {
       .format("console")
       .outputMode("update")
       .option("truncate", "false")
-      .option("checkpointLocation", "checkpoints/window-counts")
+      .option("checkpointLocation", "checkpoints/window-counts-v2")
       .start()
       .awaitTermination()
   }
