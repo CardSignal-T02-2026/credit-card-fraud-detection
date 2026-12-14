@@ -46,7 +46,7 @@ object ReadAtlasTransactions {
 
     try {
       // ===================================================================
-      // 1. Read the transactions collection
+      // 1. Read the transactions and alerts collections
       // ===================================================================
       // Use the streaming writer's field types. Older documents may have
       // nulls for fields that were absent when the document was written.
@@ -66,10 +66,25 @@ object ReadAtlasTransactions {
         .schema(schema)
         .load()
 
+      // Read stored blocked-card alerts from MongoDB.
+      val alertSchema = new StructType()
+        .add("transaction_id", "string")
+        .add("card_id", "string")
+        .add("alert_type", "string")
+
+      val alerts = spark.read
+        .format("mongodb")
+        .option("connection.uri", mongoUri)
+        .option("database", database)
+        .option("collection", "alerts")
+        .schema(alertSchema)
+        .load()
+
       // ===================================================================
       // 2. Register the DataFrame and select usable transactions
       // ===================================================================
       transactions.createOrReplaceTempView("stored_transactions")
+      alerts.createOrReplaceTempView("stored_alerts")
 
       val startFilter = startDate.map(date => s"AND TO_DATE(event_time) >= DATE '$date'").getOrElse("")
       val endFilter = endDate.map(date => s"AND TO_DATE(event_time) <= DATE '$date'").getOrElse("")
@@ -93,6 +108,30 @@ object ReadAtlasTransactions {
           |       COUNT(DISTINCT CASE WHEN confirmed_alert THEN card_id END) AS distinct_alerted_cards
           |FROM valid_transactions""".stripMargin)
       println(s"Stored transactions analyzed: ${summary.first().getLong(0)}")
+
+      // Verify that each confirmed transaction has exactly one stored alert.
+      val alertAudit = spark.sql(
+        """WITH blocked_alerts AS (
+          |  SELECT transaction_id, card_id, COUNT(*) AS alert_count
+          |  FROM stored_alerts
+          |  WHERE alert_type = 'blocked_card'
+          |  GROUP BY transaction_id, card_id
+          |)
+          |SELECT COUNT(*) AS confirmed_transactions,
+          |       COUNT(CASE WHEN a.alert_count = 1 THEN 1 END) AS matched_once,
+          |       COUNT(CASE WHEN a.alert_count IS NULL THEN 1 END) AS missing_alerts,
+          |       COUNT(CASE WHEN a.alert_count > 1 THEN 1 END) AS multiple_matches
+          |FROM valid_transactions t
+          |LEFT JOIN blocked_alerts a
+          |  ON t.transaction_id = a.transaction_id
+          |  AND t.card_id = a.card_id
+          |WHERE t.confirmed_alert = TRUE""".stripMargin)
+
+      println("Blocked-card alert audit:")
+      alertAudit.show(false)
+
+      // Stop after the audit when CSV export is not requested.
+      if (args.contains("--audit-only")) return
 
       // 3b. Combined chart series. Leave alerts blank when no decisions exist.
       val dailyActivity = spark.sql(
