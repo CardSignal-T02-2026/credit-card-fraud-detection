@@ -12,6 +12,10 @@ This module publishes sampled credit card transactions to the Kafka topic `card-
 
 Start Kafka on `localhost:9092` with the topic `card-transactions` available. Open the project from the repository root. Use **PowerShell** for the Kafka command and the **sbt shell** for the Scala commands.
 
+For a quick check on an empty topic, run `runMain producer.ReplayTransactions`. It sends the 20 records in [transactions_smoke.jsonl](../data/transactions_smoke.jsonl) at a target of 5 events per second. Once Kafka acknowledges all 20 messages, run `runMain producer.VerifyReplay 0 20 20`. Use a separate run for the full sample because it includes those same 20 records.
+
+For the full replay, follow these steps.
+
 1. Record the topic's end offset before publishing. On Windows with Kafka installed under `C:\kafka`, run this in PowerShell.
 
    ```powershell
@@ -26,15 +30,25 @@ Start Kafka on `localhost:9092` with the topic `card-transactions` available. Op
 
    The first argument is the target rate in events per second. The second is the filename under `data/`. The producer waits for each acknowledgement and prints the measured rate at the end. Running this command again appends another copy of the events to Kafka.
 
-3. Once the producer prints `Kafka acknowledged 100000 messages`, repeat the PowerShell command to record the new end offset. In `VerifyReplay.scala`, set `start` and `end` to the before and after offsets for partition 0 and `expectedRecords` to the size of the replay. Then run this in the sbt shell.
+3. Once the producer prints `Kafka acknowledged 100000 messages`, repeat the PowerShell command. Pass the two recorded offsets for partition 0 and the expected message count to the verifier. For a fresh topic whose end offset advanced from 0 to 100,000, run the following command.
 
    ```text
-   runMain producer.VerifyReplay
+   runMain producer.VerifyReplay 0 100000 100000
    ```
 
    The verifier includes the start offset and stops just before the end offset. It counts how many messages pass or fail the record-format check and saves the summary to `replay-validation-<start>-<end>.txt` in the repository root.
 
-## Verified replay 
+### Verify an existing replay
+
+If Kafka still retains the team's original records on the same topic and partition, verify that interval directly from the sbt shell.
+
+```text
+runMain producer.VerifyReplay 10102 110102 100000
+```
+
+This command reads the historical interval and writes a local text summary. It leaves Kafka and MongoDB unchanged. For a different run, use its own start offset, exclusive end offset, and expected message count.
+
+## Verified replay
 
 | Metric | Result | Source |
 | --- | ---: | --- |

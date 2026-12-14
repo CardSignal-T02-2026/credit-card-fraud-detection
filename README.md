@@ -20,7 +20,9 @@ flowchart TD
     C -->|Confirmed match| A["MongoDB alerts"]
     W --> G["MongoDB window_counts"]
     T --> Q["Spark SQL analytics"]
-    Q --> R["Seven dashboard CSVs"]
+    T --> J["Check confirmed transactions against stored alerts"]
+    A --> J
+    Q --> R["Eight dashboard CSVs"]
 ```
 
 **Input.** The cloud reader opens `credit_card_transactions-ibm_v2.csv` in Backblaze B2. The exporter samples rows using a seed, builds a card ID from `User-Card`, and sorts the sample by event time. The producer sends one JSON line per Kafka message. The repository includes the sample used for the verified run. [Source dataset on Kaggle](https://www.kaggle.com/datasets/ealtman2019/credit-card-transactions) · [Included 100,000-event sample](data/transactions_random_100k.jsonl)
@@ -51,7 +53,7 @@ flowchart TD
 | Distinct blocked cards seen in transactions | **2** |
 | Stored card-and-window combinations | 99,992 |
 
-Card `0-0` appeared in 21 alerted transactions and `2-0` appeared in 38. The third reference card, `1-0`, did not appear in this sample. All 59 alerted transactions are included in the 100,000 valid transactions. The verified Kafka interval was partition 0, offsets **10,102 inclusive to 110,102 exclusive**. [Replay verification](producer/README.md) · [Analytics results guide](analytics/results/README.md)
+Card `0-0` appeared in 21 alerted transactions and `2-0` appeared in 38. The third reference card, `1-0`, did not appear in this sample. All 59 alerted transactions are included in the 100,000 valid transactions. The verified Kafka interval was partition 0, offsets **10,102 inclusive to 110,102 exclusive**. [Replay verification](producer/README.md) · [Analytics results guide](analytics/README.md)
 
 ## Project structure
 
@@ -68,7 +70,7 @@ Two companion repositories serve different parts of CardSignal.
 
 | Repository | Role |
 | --- | --- |
-| [cardsignal-bloom-filter](https://github.com/CardSignal-T02-2026/cardsignal-bloom-filter) | Supplies `BlockedCardChecker`, its packaged blocklist, and a benchmark for the checker. Spark uses this library when evaluating cards. |
+| [cardsignal-bloom-filter](https://github.com/CardSignal-T02-2026/cardsignal-bloom-filter) | Supplies `BlockedCardChecker`, its packaged blocklist, and benchmarks for accuracy, time, memory, and scalability. Spark uses this library when evaluating cards. |
 | [cardsignal-dashboard](https://github.com/CardSignal-T02-2026/cardsignal-dashboard) | Tracks the visualization component for alerts and card activity. The analytics code and CSV export commands are in this repository. |
 
 ## Run locally
@@ -84,14 +86,7 @@ git clone https://github.com/CardSignal-T02-2026/credit-card-fraud-detection.git
 git clone https://github.com/CardSignal-T02-2026/cardsignal-bloom-filter.git
 ```
 
-Open the Bloom repository in IntelliJ and run `publishLocal` in **its** sbt shell. This installs the checker and its blocklist in the local sbt repository. The main project's `build.sbt` already declares `cardsignal-bloom-filter` version `0.1.0-SNAPSHOT`. Then open **this repository** and run the following commands in its sbt shell.
-
-```text
-compile
-runMain spark.BloomIntegrationTest
-```
-
-A successful check prints `PASS: Spark verified all 3 cards using the packaged blocklist`. If you change the checker or blocklist, publish it again before testing the streaming project. [Bloom setup and decision examples](spark/README.md#connect-the-bloom-library)
+Open the Bloom repository in IntelliJ and run `publishLocal` in **its** sbt shell. This installs the checker and its blocklist in the local sbt repository. The main project's `build.sbt` already declares `cardsignal-bloom-filter` version `0.1.0-SNAPSHOT`. Then open **this repository** and run `compile` in its sbt shell.
 
 ### 2. Configure data access
 
@@ -102,7 +97,9 @@ MONGODB_URI=<your-mongodb-connection-string>
 MONGODB_DATABASE=cardsignal_test
 ```
 
-The analytics reader gets both settings from this file. Before starting the writer, check the destination in `spark/WriteResultsToMongo.scala`. The team's Atlas version also reads these settings from `data/.env`. A checkout with `MongoUri` set to `mongodb://localhost:27017` writes to local MongoDB. Use the same destination for the writer and the analytics reader.
+The writer and analytics reader use the same settings. Keep credentials out of Git. Choose an empty test database for a new run to keep the recorded results separate.
+
+With `data/.env` in place, run `runMain spark.BloomIntegrationTest` in the sbt shell. The test initializes the writer and checks three in-memory cards. A successful check prints `PASS: Spark verified all 3 cards using the packaged blocklist`. Repeat `publishLocal` after changing the checker or blocklist. [Bloom setup and decision examples](spark/README.md#connect-the-bloom-library)
 
 **Optional cloud export.** Replaying the included JSONL file requires only the file and Kafka. To preview the original CSV or export a fresh sample from B2, also set `B2_KEY_ID` and `B2_APP_KEY` in `data/.env`. The following example writes a separate file using seed 42.
 
@@ -120,26 +117,42 @@ C:\kafka\bin\windows\kafka-topics.bat --bootstrap-server localhost:9092 --create
 C:\kafka\bin\windows\kafka-get-offsets.bat --bootstrap-server localhost:9092 --topic card-transactions --time latest
 ```
 
-1. **Choose the starting point.** On a fresh, empty topic, partition 0 starts at offset 0. On an existing topic, use the end offset you just recorded to isolate the new replay. Check `startingOffsets` in `spark/WindowCounts.scala`. Spark resumes saved progress when a checkpoint exists. Use separate checkpoint directories and an empty test database for an independent run.
-2. **Start the writer.** In the project's sbt shell run `runMain spark.WriteResultsToMongo`. The transaction and window queries keep running as new events arrive.
-3. **Publish once.** From a second sbt session, run `runMain producer.ReplayTransactions 500 transactions_random_100k.jsonl`. In an IntelliJ Application run configuration, use `producer.ReplayTransactions` as the main class and `500 transactions_random_100k.jsonl` as its program arguments. The first argument is the target events per second. Completion prints `Kafka acknowledged 100000 messages`.
-4. **Verify the interval.** Repeat the PowerShell offset command. Set the start, end, and expected count in `producer/VerifyReplay.scala` to your recorded values, then run `runMain producer.VerifyReplay`. For the included sample, expect 100,000 accepted and 0 rejected by format validation.
+1. **Check the starting point.** For an isolated test, use an empty single-partition topic, a checkout without previous checkpoints, and an empty test database. The offset command should report `card-transactions:0:0`. A new streaming query reads from the earliest retained offset. An existing query resumes from its checkpoint. Keep previous checkpoints intact.
+2. **Start the writer.** Run `runMain spark.WriteResultsToMongo` in the sbt shell. Leave it running while you publish from a second session.
+3. **Publish one sample.** Choose one row from the table below. The 20-event sample contains the first 20 rows of the full sample. Publishing both to the same topic repeats those events.
+4. **Verify the interval.** After Kafka acknowledges the messages, run the offset command again. Pass the start offset, exclusive end offset and expected count to `producer.VerifyReplay`. The examples below assume the topic started at zero and no other producer was active.
+
+| Run | Publish in a second sbt shell | Verify after publishing |
+| --- | --- | --- |
+| Quick check, 20 events at a target of 5/s | `runMain producer.ReplayTransactions` | `runMain producer.VerifyReplay 0 20 20` |
+| Full sample, 100,000 events at a target of 500/s | `runMain producer.ReplayTransactions 500 transactions_random_100k.jsonl` | `runMain producer.VerifyReplay 0 100000 100000` |
+
+The quick check uses [transactions_smoke.jsonl](data/transactions_smoke.jsonl). Expect Kafka to acknowledge 20 messages and the verifier to report 20 accepted and 0 rejected. With the packaged blocklist, this sample produces zero blocked-card alerts. The historical offsets in [Verified replay](#verified-replay) apply only to that earlier run.
 
 The writer uses stable document IDs and upserts, so retrying an output batch replaces the corresponding documents. Publishing the input file again creates new Kafka messages and can increase window counts. To analyze an existing Atlas run, go directly to the export below.
 
 ## Analytics exports
 
-After the writer catches up, or whenever you want to analyze already-stored transactions, run the analytics reader from the sbt shell.
+The analytics reader joins confirmed transactions with stored blocked-card alerts by `transaction_id` and `card_id`. It counts transactions with exactly one matching alert, no alert, or multiple matches. To check existing results without changing the exported CSVs, run this in the sbt shell.
+
+```text
+runMain analytics.ReadAtlasTransactions --audit-only
+```
+
+To run the audit and export the dashboard tables after the writer catches up, use the following command.
 
 ```text
 runMain analytics.ReadAtlasTransactions
 ```
 
-The completed full-sample run printed `Stored transactions analyzed: 100000`. The program writes the following seven CSVs under `analytics/results/`. Optional `ANALYTICS_START_DATE` and `ANALYTICS_END_DATE` settings select an inclusive UTC date range in `YYYY-MM-DD` format. [CSV columns and usage](analytics/results/README.md)
+Alternatively, run `sbt atlasRead` in a separate terminal to compile only the analytics reader. Both export commands replace the dashboard CSVs by default. Use a separate checkout for a test export.
+
+The completed full-sample run printed `Stored transactions analyzed: 100000`. The program writes the following eight CSVs under `analytics/results/`. Optional `ANALYTICS_START_DATE` and `ANALYTICS_END_DATE` settings select an inclusive UTC date range in `YYYY-MM-DD` format. [CSV columns and usage](analytics/README.md)
 
 | Analysis | Generated files |
 | --- | --- |
 | Overall transaction, alert, and distinct-card totals | `dashboard_summary.csv` |
+| Five-minute transaction and alert totals | `five_minute_activity.csv` |
 | Transactions and alerts over time | `daily_activity.csv`, `monthly_activity.csv` |
 | Separate daily transaction and alert series | `daily_transactions.csv`, `daily_blocked_alerts.csv` |
 | Ten most active cards and individual confirmed alerts | `top_cards.csv`, `confirmed_alerts.csv` |
@@ -158,4 +171,3 @@ To inspect live Kafka input, run `runMain spark.ReadKafkaTransactions`. To inspe
 ## Team
 
 Nedal Shoqo · Sana Saleh · Tariq Abu Alsoud
-

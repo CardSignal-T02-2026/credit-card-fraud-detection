@@ -23,7 +23,7 @@ The card checker lives in the team's [cardsignal-bloom-filter repository](https:
    libraryDependencies += "cardsignal-bloom-filter" %% "cardsignal-bloom-filter" % "0.1.0-SNAPSHOT"
    ```
 
-3. Run `runMain spark.BloomIntegrationTest` in the same shell. The test calls the writer's `confirmAlerts` function. On success it prints `PASS: Spark verified all 3 cards using the packaged blocklist`.
+3. Prepare `data/.env` as described in the [project setup](../README.md#2-configure-data-access), then run `runMain spark.BloomIntegrationTest` in the same shell. The test calls the writer's `confirmAlerts` function. On success it prints `PASS: Spark verified all 3 cards using the packaged blocklist`.
 
 During normal operation, `confirmAlerts` loads `/cardsignal/bloom/blocked_cards_reference.json` from the JAR and calls the checker for each card ID. The integration test covers all three outcomes.
 
@@ -54,6 +54,8 @@ Start Kafka at `localhost:9092` with the topic `card-transactions` available. Fr
 | `runMain spark.ReadKafkaTransactions` | Console preview of transaction IDs, card IDs, event times, and validation status. A new run can show older samples first. |
 | `runMain spark.WindowCounts` | Console preview of updated counts per card and window. |
 | `runMain spark.WriteResultsToMongo` | Writes all three MongoDB collections. For the Atlas replay, the team configured `MONGODB_URI` and `MONGODB_DATABASE` in `data/.env` and used the database `cardsignal_test`. |
+
+On a first run, `WindowCounts` and `WriteResultsToMongo` read from the earliest retained Kafka offset. On restart, each query resumes from its own checkpoint. The recorded replay began at offset 10,102 on the team's broker. A fresh topic can start at zero without any code changes. See the [replay commands](../README.md#3-run-a-new-kafka-replay) for the quick check and full sample.
 
 ## Run the checks
 

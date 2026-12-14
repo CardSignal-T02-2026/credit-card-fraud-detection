@@ -41,7 +41,7 @@ addCommandAlias(
   "atlasRead",
   """;set libraryDependencies := libraryDependencies.value.filterNot(_.name == "cardsignal-bloom-filter")""" +
     """;set Compile / sources := (Compile / sources).value.filter(_.getName == "ReadAtlasTransactions.scala")""" +
-    ";runMain ReadAtlasTransactions"
+    ";runMain analytics.ReadAtlasTransactions"
 )
 
 libraryDependencies += "cardsignal-bloom-filter" %% "cardsignal-bloom-filter" % "0.1.0-SNAPSHOT"
